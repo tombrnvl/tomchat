@@ -27,6 +27,7 @@
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "singletons/Paths.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
@@ -57,12 +58,14 @@
 #include <QDate>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDir>
 #include <QEasingCurve>
 #include <QGestureEvent>
 #include <QGraphicsBlurEffect>
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPixmapCache>
 #include <QScreen>
 #include <QStringBuilder>
 #include <QUrl>
@@ -1751,6 +1754,38 @@ void ChannelView::paintEvent(QPaintEvent *event)
     QPainter painter(this);
 
     painter.fillRect(this->rect(), this->messageColors_.channelBackground);
+
+    // Background picture: <Chatterino folder>/Themes/background.png
+    if (!this->isOverlay_)
+    {
+        static const QPixmap picture(
+            QDir(getApp()->getPaths().themesDirectory)
+                .filePath("background.png"));
+
+        if (!picture.isNull())
+        {
+            const auto ratio = this->devicePixelRatioF();
+            const QSize target = this->size() * ratio;
+            const auto key = QString("chat-background-%1x%2")
+                                 .arg(target.width())
+                                 .arg(target.height());
+
+            QPixmap scaled;
+            if (!QPixmapCache::find(key, &scaled))
+            {
+                // fill the chat and keep the middle of the picture
+                const auto big = picture.scaled(
+                    target, Qt::KeepAspectRatioByExpanding,
+                    Qt::SmoothTransformation);
+                scaled = big.copy((big.width() - target.width()) / 2,
+                                  (big.height() - target.height()) / 2,
+                                  target.width(), target.height());
+                QPixmapCache::insert(key, scaled);
+            }
+            scaled.setDevicePixelRatio(ratio);
+            painter.drawPixmap(0, 0, scaled);
+        }
+    }
 
     // draw messages
     this->drawMessages(painter, event->rect());
